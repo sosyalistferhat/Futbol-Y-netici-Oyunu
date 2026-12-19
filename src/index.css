@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-pitch-bg: #0B111A;
+  --color-pitch-surface: #121A26;
+  --color-pitch-elevated: #182232;
+  --color-pitch-border: #243247;
+  --color-turf: #10B981;
+  --color-gold: #F59E0B;
+  --color-crimson: #EF4444;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    background-color: #0B111A;
+    color: #F1F5F9;
+    font-family: var(--font-sans);
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  button,
+  a,
+  select,
+  input {
+    outline: none;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  select:focus-visible,
+  input:focus-visible {
+    box-shadow: 0 0 0 2px #0B111A, 0 0 0 4px #10B981;
+  }
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dark subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0B111A;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #243247;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #334663;
+}

@@ -1,0 +1,541 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedIdentity() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.email != null ||
+        request.auth.token.phone_number != null
+      );
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'authMethod', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'email', 'phone', 'authMethod', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.authMethod in ['google', 'email', 'phone']
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCareerSave(data, userId) {
+      return data.keys().hasAll(['ownerId', 'clubId', 'clubName', 'season', 'currentWeek', 'vipActive', 'diamonds', 'state', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'clubId', 'clubName', 'season', 'currentWeek', 'vipActive', 'diamonds', 'state', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.clubId is string
+        && isValidId(data.clubId)
+        && data.clubName is string
+        && data.clubName.size() >= 1
+        && data.clubName.size() <= 80
+        && data.season is int
+        && data.season >= 1
+        && data.season <= 500
+        && data.currentWeek is int
+        && data.currentWeek >= 1
+        && data.currentWeek <= 40
+        && data.vipActive is bool
+        && data.diamonds is int
+        && data.diamonds >= 0
+        && data.diamonds <= 1000000
+        && data.state is map
+        && data.state.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Strictly isolated private user profiles (contains optional email/phone PII)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isVerifiedIdentity()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isVerifiedIdentity()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phone', 'authMethod', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isVerifiedIdentity() && isOwner(userId);
+
+      // Cloud-synced career saves strictly gated on parent user document existence & ownership
+      match /saves/{saveId} {
+        allow get: if isValidId(userId)
+          && isValidId(saveId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow list: if isOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(saveId)
+          && isVerifiedIdentity()
+          && isOwner(userId)
+          && isValidCareerSave(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidId(userId)
+          && isValidId(saveId)
+          && isVerifiedIdentity()
+          && isOwner(userId)
+          && isValidCareerSave(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['clubId', 'clubName', 'season', 'currentWeek', 'vipActive', 'diamonds', 'state', 'updatedAt'])
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isValidId(userId)
+          && isVerifiedIdentity()
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+      }
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() >= 3 && code.size() <= 16 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 16 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function isValidLeagueRoom(data, roomCode) {
+      return data.keys().hasAll(['code', 'name', 'ownerId', 'claimedClubs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'name', 'ownerId', 'claimedClubs', 'createdAt', 'updatedAt'])
+        && isValidRoomCode(data.code)
+        && data.code == roomCode
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 64
+        && isValidId(data.ownerId)
+        && data.claimedClubs is map && data.claimedClubs.size() <= 18
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeagueMessage(data, roomCode) {
+      return data.keys().hasAll(['ownerId', 'roomCode', 'senderName', 'clubShort', 'text', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'roomCode', 'senderName', 'clubShort', 'text', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidRoomCode(data.roomCode)
+        && data.roomCode == roomCode
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40
+        && data.clubShort is string && data.clubShort.size() >= 1 && data.clubShort.size() <= 24
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 240
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCLPoolEntry(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'shortName', 'shortCode', 'leagueLabel', 'primaryColor', 'secondaryColor', 'rating', 'season', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'shortName', 'shortCode', 'leagueLabel', 'primaryColor', 'secondaryColor', 'rating', 'season', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.shortName is string && data.shortName.size() >= 1 && data.shortName.size() <= 30
+        && data.shortCode is string && data.shortCode.size() >= 1 && data.shortCode.size() <= 6
+        && data.leagueLabel is string && data.leagueLabel.size() >= 1 && data.leagueLabel.size() <= 30
+        && data.primaryColor is string && data.primaryColor.size() >= 4 && data.primaryColor.size() <= 16
+        && data.secondaryColor is string && data.secondaryColor.size() >= 4 && data.secondaryColor.size() <= 16
+        && data.rating is int && data.rating >= 50 && data.rating <= 95
+        && data.season is int && data.season >= 1 && data.season <= 500
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.keys().hasAll(['ownerId', 'managerName', 'clubName', 'clubCode', 'primaryColor', 'prestigePoints', 'trophies', 'clTrophies', 'cupTrophies', 'badges', 'season', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'managerName', 'clubName', 'clubCode', 'primaryColor', 'prestigePoints', 'trophies', 'clTrophies', 'cupTrophies', 'badges', 'season', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.managerName is string && data.managerName.size() >= 1 && data.managerName.size() <= 60
+        && data.clubName is string && data.clubName.size() >= 1 && data.clubName.size() <= 60
+        && data.clubCode is string && data.clubCode.size() >= 1 && data.clubCode.size() <= 6
+        && data.primaryColor is string && data.primaryColor.size() >= 4 && data.primaryColor.size() <= 16
+        && data.prestigePoints is int && data.prestigePoints >= 0 && data.prestigePoints <= 10000000
+        && data.trophies is int && data.trophies >= 0 && data.trophies <= 500
+        && data.clTrophies is int && data.clTrophies >= 0 && data.clTrophies <= 500
+        && data.cupTrophies is int && data.cupTrophies >= 0 && data.cupTrophies <= 500
+        && data.badges is list && data.badges.size() <= 10 && (data.badges.size() == 0 || data.badges[0] is string)
+        && data.season is int && data.season >= 1 && data.season <= 500
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInviteRecord(data, inviteCode) {
+      return data.keys().hasAll(['code', 'ownerId', 'managerName', 'rewardCount', 'claimedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'ownerId', 'managerName', 'rewardCount', 'claimedBy', 'createdAt', 'updatedAt'])
+        && isValidInviteCode(data.code)
+        && data.code == inviteCode
+        && isValidId(data.ownerId)
+        && data.managerName is string && data.managerName.size() >= 1 && data.managerName.size() <= 60
+        && data.rewardCount is int && data.rewardCount >= 0 && data.rewardCount <= 5
+        && data.claimedBy is list && data.claimedBy.size() <= 5 && (data.claimedBy.size() == 0 || data.claimedBy[0] is string)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Shared 18-team multiplayer league rooms (no PII stored, room code gated)
+    match /leagues/{roomCode} {
+      allow get: if isSignedIn() && isValidRoomCode(roomCode);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidRoomCode(roomCode)
+        && isValidLeagueRoom(incoming(), roomCode)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidRoomCode(roomCode)
+        && isValidLeagueRoom(incoming(), roomCode)
+        && incoming().code == existing().code
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['claimedClubs', 'updatedAt']);
+
+      allow delete: if isSignedIn()
+        && isValidRoomCode(roomCode)
+        && existing().ownerId == request.auth.uid;
+
+      // Room live chat subcollection gated by parent room existence
+      match /messages/{messageId} {
+        allow get: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(messageId)
+          && exists(/databases/$(database)/documents/leagues/$(roomCode));
+
+        allow list: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && exists(/databases/$(database)/documents/leagues/$(roomCode))
+          && resource.data.roomCode == roomCode
+          && request.query.limit != null
+          && request.query.limit <= 50;
+
+        allow create: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(messageId)
+          && exists(/databases/$(database)/documents/leagues/$(roomCode))
+          && isValidLeagueMessage(incoming(), roomCode)
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+
+        allow delete: if isSignedIn()
+          && isValidRoomCode(roomCode)
+          && isValidId(messageId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+
+    // Cross-league qualified champions pool for 32-team Champions League matchmaking (no PII)
+    match /championsPool/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId);
+      allow list: if isSignedIn() && resource.data.season is int && request.query.limit != null && request.query.limit <= 64;
+
+      allow create, update: if isSignedIn()
+        && isValidId(entryId)
+        && isValidCLPoolEntry(incoming())
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isSignedIn()
+        && isValidId(entryId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // Public Global Top 100 manager prestige leaderboard (no PII)
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn()
+        && resource.data.prestigePoints is int
+        && request.query.limit != null
+        && request.query.limit <= 100;
+
+      allow create, update: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId);
+    }
+
+    // Friend referral invite codes with strict max 5 reward cap
+    match /invites/{inviteCode} {
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidInviteCode(inviteCode)
+        && isValidInviteRecord(incoming(), inviteCode)
+        && incoming().ownerId == request.auth.uid
+        && incoming().rewardCount == 0
+        && incoming().claimedBy.size() == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidInviteCode(inviteCode)
+        && isValidInviteRecord(incoming(), inviteCode)
+        && incoming().code == existing().code
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerId != request.auth.uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().rewardCount < 5
+        && incoming().rewardCount == existing().rewardCount + 1
+        && incoming().claimedBy.size() == existing().claimedBy.size() + 1
+        && !(request.auth.uid in existing().claimedBy)
+        && (request.auth.uid in incoming().claimedBy)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['rewardCount', 'claimedBy', 'updatedAt']);
+
+      allow delete: if isSignedIn()
+        && isValidInviteCode(inviteCode)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    function isValidGlobalMessage(data) {
+      return data.keys().hasAll(['ownerId', 'scope', 'senderName', 'clubShort', 'text', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'scope', 'senderName', 'clubShort', 'text', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.scope == 'global'
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40
+        && data.clubShort is string && data.clubShort.size() >= 1 && data.clubShort.size() <= 24
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 240
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDirectThread(data, threadId) {
+      return data.keys().hasAll(['threadId', 'participants', 'participantNames', 'participantClubs', 'lastMessage', 'lastSenderId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['threadId', 'participants', 'participantNames', 'participantClubs', 'lastMessage', 'lastSenderId', 'createdAt', 'updatedAt'])
+        && isValidId(data.threadId)
+        && data.threadId == threadId
+        && data.participants is list
+        && data.participants.size() == 2
+        && isValidId(data.participants[0])
+        && isValidId(data.participants[1])
+        && data.participants[0] != data.participants[1]
+        && (request.auth.uid in data.participants)
+        && data.participantNames is map && data.participantNames.size() == 2
+        && data.participantClubs is map && data.participantClubs.size() == 2
+        && data.lastMessage is string && data.lastMessage.size() <= 240
+        && isValidId(data.lastSenderId)
+        && data.lastSenderId == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDirectMessage(data, threadId) {
+      return data.keys().hasAll(['threadId', 'senderId', 'senderName', 'clubShort', 'participants', 'text', 'createdAt'])
+        && data.keys().hasOnly(['threadId', 'senderId', 'senderName', 'clubShort', 'participants', 'text', 'createdAt'])
+        && isValidId(data.threadId)
+        && data.threadId == threadId
+        && isValidId(data.senderId)
+        && data.senderId == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40
+        && data.clubShort is string && data.clubShort.size() >= 1 && data.clubShort.size() <= 24
+        && data.participants is list
+        && data.participants.size() == 2
+        && isValidId(data.participants[0])
+        && isValidId(data.participants[1])
+        && (request.auth.uid in data.participants)
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    // Server-wide global chat room (no PII, UI subscribes to latest 40 messages; rolling-window cleanup uses limit <= 50)
+    match /globalChat/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId);
+      allow list: if isSignedIn()
+        && resource.data.scope == 'global'
+        && request.query.limit != null
+        && request.query.limit <= 50;
+
+      allow create: if isSignedIn()
+        && isValidId(messageId)
+        && isValidGlobalMessage(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isSignedIn()
+        && isValidId(messageId)
+        && (
+          existing().ownerId == request.auth.uid ||
+          (existing().scope == 'global' && existing().createdAt < request.time - duration.value(1, 'h'))
+        );
+    }
+
+    // Private 1-on-1 direct message threads strictly isolated to the two participants
+    match /directThreads/{threadId} {
+      allow get: if isSignedIn()
+        && isValidId(threadId)
+        && (resource == null || request.auth.uid in resource.data.participants);
+
+      allow list: if isSignedIn()
+        && (request.auth.uid in resource.data.participants)
+        && request.query.limit != null
+        && request.query.limit <= 50;
+
+      allow create: if isSignedIn()
+        && isValidId(threadId)
+        && isValidDirectThread(incoming(), threadId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(threadId)
+        && (request.auth.uid in existing().participants)
+        && isValidDirectThread(incoming(), threadId)
+        && incoming().threadId == existing().threadId
+        && incoming().participants == existing().participants
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['participantNames', 'participantClubs', 'lastMessage', 'lastSenderId', 'updatedAt']);
+
+      allow delete: if isSignedIn()
+        && isValidId(threadId)
+        && (request.auth.uid in existing().participants)
+        && existing().updatedAt < request.time - duration.value(48, 'h');
+
+      // Private messages gated by parent thread participation (latest 30 kept per thread)
+      match /messages/{messageId} {
+        allow get: if isSignedIn()
+          && isValidId(threadId)
+          && isValidId(messageId)
+          && exists(/databases/$(database)/documents/directThreads/$(threadId))
+          && (request.auth.uid in get(/databases/$(database)/documents/directThreads/$(threadId)).data.participants);
+
+        allow list: if isSignedIn()
+          && exists(/databases/$(database)/documents/directThreads/$(threadId))
+          && (request.auth.uid in get(/databases/$(database)/documents/directThreads/$(threadId)).data.participants)
+          && (request.auth.uid in resource.data.participants)
+          && request.query.limit != null
+          && request.query.limit <= 50;
+
+        allow create: if isSignedIn()
+          && isValidId(threadId)
+          && isValidId(messageId)
+          && exists(/databases/$(database)/documents/directThreads/$(threadId))
+          && (request.auth.uid in get(/databases/$(database)/documents/directThreads/$(threadId)).data.participants)
+          && isValidDirectMessage(incoming(), threadId)
+          && incoming().participants == get(/databases/$(database)/documents/directThreads/$(threadId)).data.participants
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+
+        allow delete: if isSignedIn()
+          && isValidId(threadId)
+          && isValidId(messageId)
+          && exists(/databases/$(database)/documents/directThreads/$(threadId))
+          && (request.auth.uid in get(/databases/$(database)/documents/directThreads/$(threadId)).data.participants)
+          && (request.auth.uid in existing().participants);
+      }
+    }
+
+    function isValidLiveMatch(data, matchKey) {
+      return data.keys().hasAll(['matchKey', 'roomCode', 'competition', 'homeClubId', 'awayClubId', 'status', 'kickoffAtMs', 'homeTactic', 'awayTactic', 'homeSubs', 'awaySubs', 'homeGoals', 'awayGoals', 'ownerId', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['matchKey', 'roomCode', 'competition', 'homeClubId', 'awayClubId', 'status', 'kickoffAtMs', 'homeTactic', 'awayTactic', 'homeSubs', 'awaySubs', 'homeGoals', 'awayGoals', 'ownerId', 'updatedBy', 'updatedAt'])
+        && isValidId(data.matchKey)
+        && data.matchKey == matchKey
+        && isValidRoomCode(data.roomCode)
+        && data.competition in ['league', 'cup', 'champions']
+        && isValidId(data.homeClubId)
+        && isValidId(data.awayClubId)
+        && data.status in ['live', 'finished']
+        && data.kickoffAtMs is int && data.kickoffAtMs > 0
+        && data.homeTactic in ['asiri_hucum', 'hucum', 'dengeli', 'kontra_atak', 'kati_savunma']
+        && data.awayTactic in ['asiri_hucum', 'hucum', 'dengeli', 'kontra_atak', 'kati_savunma']
+        && data.homeSubs is list && data.homeSubs.size() <= 5 && (data.homeSubs.size() == 0 || data.homeSubs[0] is string)
+        && data.awaySubs is list && data.awaySubs.size() <= 5 && (data.awaySubs.size() == 0 || data.awaySubs[0] is string)
+        && data.homeGoals is int && data.homeGoals >= 0 && data.homeGoals <= 50
+        && data.awayGoals is int && data.awayGoals >= 0 && data.awayGoals <= 50
+        && isValidId(data.ownerId)
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    // Shared real-time online match state (kickoff timestamp, live tactics, subs, and status; no PII)
+    match /liveMatches/{matchKey} {
+      allow get: if isSignedIn() && isValidId(matchKey);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(matchKey)
+        && isValidLiveMatch(incoming(), matchKey)
+        && incoming().ownerId == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(matchKey)
+        && isValidLiveMatch(incoming(), matchKey)
+        && incoming().matchKey == existing().matchKey
+        && incoming().roomCode == existing().roomCode
+        && incoming().competition == existing().competition
+        && incoming().homeClubId == existing().homeClubId
+        && incoming().awayClubId == existing().awayClubId
+        && incoming().kickoffAtMs == existing().kickoffAtMs
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'homeTactic', 'awayTactic', 'homeSubs', 'awaySubs', 'homeGoals', 'awayGoals', 'updatedBy', 'updatedAt']);
+
+      allow delete: if isSignedIn()
+        && isValidId(matchKey)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

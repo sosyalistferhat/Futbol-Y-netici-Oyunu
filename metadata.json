@@ -1,0 +1,6 @@
+{
+  "name": "Menajerlik Kulübü",
+  "description": "Menajerlik Kulübü ile Anadolu Ligi kulübünüzü yönetin, 2D taktik tahtasında kadronuzu kurun, kulüp yerleşkenizi geliştirin, transferlerde kâr edin ve canlı maçlarda şampiyonluğa koşun.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

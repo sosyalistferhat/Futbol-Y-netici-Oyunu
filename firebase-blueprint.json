@@ -1,0 +1,305 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private manager profile document isolated per authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Manager display name shown in-game.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Optional verified email address.",
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional phone number.",
+          "maxLength": 32
+        },
+        "authMethod": {
+          "type": "string",
+          "enum": ["google", "email", "phone"],
+          "description": "Authentication provider used for sign-in."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["ownerId", "displayName", "authMethod", "createdAt", "updatedAt"]
+    },
+    "CareerSave": {
+      "title": "CareerSave",
+      "description": "Cloud-synced Menajerlik Kulübü career snapshot stored under the owning user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning manager.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clubId": {
+          "type": "string",
+          "description": "Identifier of the managed club.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clubName": {
+          "type": "string",
+          "description": "Display name of the managed club.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "season": {
+          "type": "integer",
+          "description": "Current career season number."
+        },
+        "currentWeek": {
+          "type": "integer",
+          "description": "Current career week (1..35)."
+        },
+        "vipActive": {
+          "type": "boolean",
+          "description": "Whether monthly VIP manager status is active."
+        },
+        "diamonds": {
+          "type": "integer",
+          "description": "Current club gem/diamond balance."
+        },
+        "state": {
+          "type": "object",
+          "description": "Structured native map representing the full saved career state (max 100 top-level properties)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when save was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when save was last updated."
+        }
+      },
+      "required": ["ownerId", "clubId", "clubName", "season", "currentWeek", "vipActive", "diamonds", "state", "createdAt", "updatedAt"]
+    },
+    "LeagueRoom": {
+      "title": "LeagueRoom",
+      "description": "Shared 18-team multiplayer league room document identified by room code.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 3, "maxLength": 16, "pattern": "^[A-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "claimedClubs": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "ownerId", "claimedClubs", "createdAt", "updatedAt"]
+    },
+    "LeagueMessage": {
+      "title": "LeagueMessage",
+      "description": "Chat message inside an 18-team multiplayer league room.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomCode": { "type": "string", "minLength": 3, "maxLength": 16, "pattern": "^[A-Z0-9_-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "clubShort": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "roomCode", "senderName", "clubShort", "text", "createdAt"]
+    },
+    "ChampionsPoolEntry": {
+      "title": "ChampionsPoolEntry",
+      "description": "Qualified champion club entry for scalable 32-team Champions League matchmaking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "shortName": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "shortCode": { "type": "string", "minLength": 1, "maxLength": 6 },
+        "leagueLabel": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "primaryColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "secondaryColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "rating": { "type": "integer" },
+        "season": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "shortName", "shortCode", "leagueLabel", "primaryColor", "secondaryColor", "rating", "season", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public manager prestige ranking entry for the Global Top 100 leaderboard (no PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "managerName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "clubName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "clubCode": { "type": "string", "minLength": 1, "maxLength": 6 },
+        "primaryColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "prestigePoints": { "type": "integer" },
+        "trophies": { "type": "integer" },
+        "clTrophies": { "type": "integer" },
+        "cupTrophies": { "type": "integer" },
+        "badges": { "type": "array" },
+        "season": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "managerName", "clubName", "clubCode", "primaryColor", "prestigePoints", "trophies", "clTrophies", "cupTrophies", "badges", "season", "updatedAt"]
+    },
+    "InviteRecord": {
+      "title": "InviteRecord",
+      "description": "Friend referral invite code tracking max 5 rewarded redemptions (no PII).",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[A-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "managerName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "rewardCount": { "type": "integer" },
+        "claimedBy": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "ownerId", "managerName", "rewardCount", "claimedBy", "createdAt", "updatedAt"]
+    },
+    "GlobalMessage": {
+      "title": "GlobalMessage",
+      "description": "Server-wide global chat message shown in the top-bar Chat Room (no PII; client queries latest 50).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scope": { "type": "string", "enum": ["global"] },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "clubShort": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "scope", "senderName", "clubShort", "text", "createdAt"]
+    },
+    "DirectThread": {
+      "title": "DirectThread",
+      "description": "Private 1-on-1 direct message thread between exactly two authenticated managers (no PII).",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participants": { "type": "array", "description": "Sorted array of exactly two Firebase Auth UIDs." },
+        "participantNames": { "type": "object", "description": "Map of UID to display name (max 2 entries)." },
+        "participantClubs": { "type": "object", "description": "Map of UID to short club name (max 2 entries)." },
+        "lastMessage": { "type": "string", "maxLength": 240 },
+        "lastSenderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["threadId", "participants", "participantNames", "participantClubs", "lastMessage", "lastSenderId", "createdAt", "updatedAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Single private message inside a 1-on-1 direct thread between two managers.",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "clubShort": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "participants": { "type": "array", "description": "Sorted array of the two participating UIDs." },
+        "text": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["threadId", "senderId", "senderName", "clubShort", "participants", "text", "createdAt"]
+    },
+    "LiveMatch": {
+      "title": "LiveMatch",
+      "description": "Shared real-time state for an active online match (kickoff clock, status, tactics, substitutions, and live score; no PII).",
+      "type": "object",
+      "properties": {
+        "matchKey": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomCode": { "type": "string", "minLength": 3, "maxLength": 16, "pattern": "^[A-Z0-9_-]+$" },
+        "competition": { "type": "string", "enum": ["league", "cup", "champions"] },
+        "homeClubId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "awayClubId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["live", "finished"] },
+        "kickoffAtMs": { "type": "integer" },
+        "homeTactic": { "type": "string", "enum": ["asiri_hucum", "hucum", "dengeli", "kontra_atak", "kati_savunma"] },
+        "awayTactic": { "type": "string", "enum": ["asiri_hucum", "hucum", "dengeli", "kontra_atak", "kati_savunma"] },
+        "homeSubs": { "type": "array", "description": "Up to 5 compact substitution tokens (outId|inId|minute)." },
+        "awaySubs": { "type": "array", "description": "Up to 5 compact substitution tokens (outId|inId|minute)." },
+        "homeGoals": { "type": "integer" },
+        "awayGoals": { "type": "integer" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchKey", "roomCode", "competition", "homeClubId", "awayClubId", "status", "kickoffAtMs", "homeTactic", "awayTactic", "homeSubs", "awaySubs", "homeGoals", "awayGoals", "ownerId", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile per authenticated UID (contains PII, owner-only access)."
+    },
+    "/users/{userId}/saves/{saveId}": {
+      "schema": { "$ref": "#/entities/CareerSave" },
+      "description": "Cloud career save documents owned strictly by the parent user."
+    },
+    "/leagues/{roomCode}": {
+      "schema": { "$ref": "#/entities/LeagueRoom" },
+      "description": "Shared 18-team multiplayer league rooms joined by code."
+    },
+    "/leagues/{roomCode}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/LeagueMessage" },
+      "description": "Live chat messages scoped to a specific multiplayer league room."
+    },
+    "/championsPool/{entryId}": {
+      "schema": { "$ref": "#/entities/ChampionsPoolEntry" },
+      "description": "Cross-league qualified champions pool for 32-team matchmaking."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public Global Top 100 manager prestige rankings."
+    },
+    "/invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/InviteRecord" },
+      "description": "Friend invite codes with strict 5-reward ceiling."
+    },
+    "/globalChat/{messageId}": {
+      "schema": { "$ref": "#/entities/GlobalMessage" },
+      "description": "Server-wide global chat room messages (rolling latest 40 kept and displayed)."
+    },
+    "/directThreads/{threadId}": {
+      "schema": { "$ref": "#/entities/DirectThread" },
+      "description": "1-on-1 private message thread metadata strictly scoped to the two participants (auto-pruned after 48h inactivity)."
+    },
+    "/directThreads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "Private 1-on-1 messages gated by parent thread participants (rolling latest 30 kept per thread)."
+    },
+    "/liveMatches/{matchKey}": {
+      "schema": { "$ref": "#/entities/LiveMatch" },
+      "description": "Real-time online match status, synchronized kickoff timestamp, live tactic changes, and substitutions."
+    }
+  }
+}
